@@ -1,0 +1,5 @@
+.env
+eurostar_alert_state.json
+__pycache__/
+*.pyc
+.DS_Store
