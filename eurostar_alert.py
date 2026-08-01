@@ -31,7 +31,7 @@ DATES_TO_CHECK = [
 ORIGIN_ID = "7015400"       # London St Pancras
 DESTINATION_ID = "8727100"  # Paris Gare du Nord
 
-CHECK_EVERY_SECONDS = 60
+CHECK_EVERY_SECONDS = 600
 
 
 # ============================================================
@@ -420,7 +420,7 @@ def main():
     print("Eurostar Snap Telegram alert bot")
     print("Watching London → Paris")
     print("Dates: 12, 13 and 14 August 2026")
-    print("Checking every minute")
+    print("Checking every 10 minutes")
     print("Press Control + C to stop")
     print("========================================")
 
@@ -448,7 +448,7 @@ def main():
 
         print(
             f"Waiting "
-            f"{CHECK_EVERY_SECONDS // 60} minute...",
+            f"{CHECK_EVERY_SECONDS // 60} minutes...",
             flush=True,
         )
 
