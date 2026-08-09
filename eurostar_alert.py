@@ -23,13 +23,13 @@ BOT_TOKEN = os.getenv("BOT_TOKEN")
 CHAT_ID = os.getenv("CHAT_ID")
 
 DATES_TO_CHECK = [
-    "2026-08-12",
-    "2026-08-13",
-    "2026-08-14",
+    "2026-08-26",
+    "2026-08-27",
+    "2026-08-28",
 ]
 
-ORIGIN_ID = "7015400"       # London St Pancras
-DESTINATION_ID = "8727100"  # Paris Gare du Nord
+ORIGIN_ID = "8727100"       # Paris Gare du Nord
+DESTINATION_ID = "7015400"  # London St Pancras
 
 CHECK_EVERY_SECONDS = 3600
 
@@ -370,7 +370,7 @@ def check_all_dates():
         lines = [
             "🚄 EUROSTAR SNAP AVAILABLE",
             "",
-            "London → Paris",
+            "Paris → London",
             "",
         ]
 
@@ -418,19 +418,19 @@ def main():
 
     print("========================================")
     print("Eurostar Snap Telegram alert bot")
-    print("Watching London → Paris")
-    print("Dates: 12, 13 and 14 August 2026")
+    print("Watching Paris → London")
+    print("Dates: 26, 27 and 28 August 2026")
     print("Checking every hour")
     print("Press Control + C to stop")
     print("========================================")
 
     send_telegram_message(
         "✅ Eurostar Snap watcher has started.\n\n"
-        "Watching London → Paris on:\n"
-        "• 12 August 2026\n"
-        "• 13 August 2026\n"
-        "• 14 August 2026"
-    )
+        "Watching Paris → London on:\n"
+        "• 26 August 2026\n"
+        "• 27 August 2026\n"
+        "• 28 August 2026"
+        )
 
     while True:
         try:
