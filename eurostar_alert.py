@@ -19,19 +19,41 @@ load_dotenv()
 # YOUR SETTINGS
 # ============================================================
 
-BOT_TOKEN = os.getenv("BOT_TOKEN")
-CHAT_ID = os.getenv("CHAT_ID")
+# Twilio (SMS) settings. These come from your .env file or
+# Railway Variables, never from this file.
+TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
+TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
+TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER")
 
-DATES_TO_CHECK = [
-    "2026-08-26",
-    "2026-08-27",
-    "2026-08-28",
+# One or more phone numbers to text, separated by commas,
+# in international format, e.g. +447700900123,+447700900456
+TEXT_TO_NUMBERS = [
+    number.strip()
+    for number in os.getenv("TEXT_TO_NUMBERS", "").split(",")
+    if number.strip()
 ]
 
-ORIGIN_ID = "8727100"       # Paris Gare du Nord
-DESTINATION_ID = "7015400"  # London St Pancras
+PARIS = "8727100"   # Paris Gare du Nord
+LONDON = "7015400"  # London St Pancras
 
-CHECK_EVERY_SECONDS = 3600
+STATION_NAMES = {
+    PARIS: "Paris",
+    LONDON: "London",
+}
+
+# Each line is one search: (date, from station, to station).
+SEARCHES = [
+    ("2026-12-31", PARIS, LONDON),   # outbound
+    ("2027-01-03", LONDON, PARIS),   # return option 1
+    ("2027-01-04", LONDON, PARIS),   # return option 2
+]
+
+
+def route_name(origin, destination):
+    """e.g. 'Paris to London'."""
+    return f"{STATION_NAMES[origin]} to {STATION_NAMES[destination]}"
+
+CHECK_EVERY_SECONDS = 300  # 5 minutes
 
 
 # ============================================================
@@ -60,41 +82,56 @@ current_build_id = "uWYrhIJsckTh0nz_ufvNg"
 # ============================================================
 
 def validate_settings():
-    """Stop immediately if Telegram settings are missing."""
+    """Stop immediately if any Twilio setting is missing."""
 
-    if not BOT_TOKEN:
-        raise RuntimeError(
-            "BOT_TOKEN is missing. Add it to your .env file "
-            "or Railway Variables."
-        )
+    required = {
+        "TWILIO_ACCOUNT_SID": TWILIO_ACCOUNT_SID,
+        "TWILIO_AUTH_TOKEN": TWILIO_AUTH_TOKEN,
+        "TWILIO_FROM_NUMBER": TWILIO_FROM_NUMBER,
+        "TEXT_TO_NUMBERS": TEXT_TO_NUMBERS,
+    }
 
-    if not CHAT_ID:
-        raise RuntimeError(
-            "CHAT_ID is missing. Add it to your .env file "
-            "or Railway Variables."
-        )
+    for name, value in required.items():
+        if not value:
+            raise RuntimeError(
+                f"{name} is missing. Add it to your .env file "
+                "or Railway Variables."
+            )
 
 
 # ============================================================
-# TELEGRAM
+# TEXT MESSAGES (TWILIO SMS)
 # ============================================================
 
-def send_telegram_message(message):
-    """Send one Telegram message."""
+def send_text_message(message):
+    """Send the same text message to every number in TEXT_TO_NUMBERS."""
 
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-
-    response = requests.post(
-        url,
-        json={
-            "chat_id": CHAT_ID,
-            "text": message,
-            "disable_web_page_preview": True,
-        },
-        timeout=20,
+    url = (
+        "https://api.twilio.com/2010-04-01/Accounts/"
+        f"{TWILIO_ACCOUNT_SID}/Messages.json"
     )
 
-    response.raise_for_status()
+    for number in TEXT_TO_NUMBERS:
+        response = requests.post(
+            url,
+            data={
+                "From": TWILIO_FROM_NUMBER,
+                "To": number,
+                "Body": message,
+            },
+            auth=(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN),
+            timeout=20,
+        )
+
+        if response.ok:
+            print(f"Text sent to {number}", flush=True)
+        else:
+            # Keep going so one bad number doesn't block the other.
+            print(
+                f"Text to {number} FAILED: "
+                f"{response.status_code} {response.text}",
+                flush=True,
+            )
 
 
 # ============================================================
@@ -133,9 +170,9 @@ def discover_build_id():
 
     params = {
         "adult": "1",
-        "origin": ORIGIN_ID,
-        "destination": DESTINATION_ID,
-        "outbound": DATES_TO_CHECK[0],
+        "origin": SEARCHES[0][1],
+        "destination": SEARCHES[0][2],
+        "outbound": SEARCHES[0][0],
     }
 
     response = requests.get(
@@ -178,13 +215,13 @@ def make_api_url(build_id):
 # EUROSTAR AVAILABILITY
 # ============================================================
 
-def request_availability(date, build_id):
+def request_availability(date, origin, destination, build_id):
     """Make one request to Eurostar's availability endpoint."""
 
     params = {
         "adult": "1",
-        "origin": ORIGIN_ID,
-        "destination": DESTINATION_ID,
+        "origin": origin,
+        "destination": destination,
         "outbound": date,
         "outslot": "06:00",
     }
@@ -197,7 +234,7 @@ def request_availability(date, build_id):
     )
 
 
-def fetch_available_trains(date):
+def fetch_available_trains(date, origin, destination):
     """
     Fetch every available Snap train for one date.
 
@@ -207,7 +244,9 @@ def fetch_available_trains(date):
 
     global current_build_id
 
-    response = request_availability(date, current_build_id)
+    response = request_availability(
+        date, origin, destination, current_build_id
+    )
 
     if response.status_code == 404:
         print(
@@ -221,6 +260,8 @@ def fetch_available_trains(date):
 
         response = request_availability(
             date,
+            origin,
+            destination,
             current_build_id,
         )
 
@@ -272,14 +313,14 @@ def fetch_available_trains(date):
     return available_trains
 
 
-def make_booking_url(date):
+def make_booking_url(date, origin, destination):
     """Create the normal Snap booking URL."""
 
     query = urlencode(
         {
             "adult": 1,
-            "origin": ORIGIN_ID,
-            "destination": DESTINATION_ID,
+            "origin": origin,
+            "destination": destination,
             "outbound": date,
         }
     )
@@ -299,7 +340,7 @@ def check_all_dates():
     Check every watched date.
 
     Any new trains found during this check are grouped into
-    one Telegram message.
+    one text message.
     """
 
     alerted = load_alerted_trains()
@@ -309,26 +350,29 @@ def check_all_dates():
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     print(f"\n[{now}] Checking Eurostar Snap...", flush=True)
 
-    for date in DATES_TO_CHECK:
+    for date, origin, destination in SEARCHES:
+        route = route_name(origin, destination)
+        label = f"{date} {route}"
+
         try:
-            trains = fetch_available_trains(date)
+            trains = fetch_available_trains(date, origin, destination)
 
         except Exception as error:
             print(
-                f"{date}: ERROR — {error}",
+                f"{label}: ERROR — {error}",
                 flush=True,
             )
             continue
 
         if not trains:
             print(
-                f"{date}: no available Snap trains",
+                f"{label}: no available Snap trains",
                 flush=True,
             )
             continue
 
         print(
-            f"{date}: FOUND {len(trains)} "
+            f"{label}: FOUND {len(trains)} "
             "available train(s)",
             flush=True,
         )
@@ -339,12 +383,12 @@ def check_all_dates():
 
             # Price is deliberately not part of the key.
             # A particular date and departure time alerts once.
-            alert_key = f"{date}-{time_string}"
+            alert_key = f"{date}-{origin}-{destination}-{time_string}"
 
             if alert_key in alerted:
                 print(
                     f"  Already alerted: "
-                    f"{date} at {time_string}",
+                    f"{label} at {time_string}",
                     flush=True,
                 )
                 continue
@@ -352,6 +396,8 @@ def check_all_dates():
             new_trains.append(
                 {
                     "date": date,
+                    "origin": origin,
+                    "destination": destination,
                     "time": time_string,
                     "price": price,
                 }
@@ -368,39 +414,42 @@ def check_all_dates():
 
     if new_trains:
         lines = [
-            "🚄 EUROSTAR SNAP AVAILABLE",
-            "",
-            "Paris → London",
+            "Automated alert from Elijah's Eurostar bot:",
+            "SNAP TICKETS AVAILABLE",
             "",
         ]
 
-        dates_with_alerts = sorted(
-            {train["date"] for train in new_trains}
+        searches_with_alerts = sorted(
+            {
+                (train["date"], train["origin"], train["destination"])
+                for train in new_trains
+            }
         )
 
-        for date in dates_with_alerts:
-            lines.append(f"📅 {date}")
+        for date, origin, destination in searches_with_alerts:
+            lines.append(f"{route_name(origin, destination)}, {date}")
 
             trains_on_date = [
                 train
                 for train in new_trains
-                if train["date"] == date
+                if (train["date"], train["origin"], train["destination"])
+                == (date, origin, destination)
             ]
 
             for train in trains_on_date:
                 lines.append(
-                    f"• {train['time']} — €{train['price']}"
+                    f"- {train['time']}: price {train['price']}"
                 )
 
             lines.append(
-                f"Book: {make_booking_url(date)}"
+                f"Book: {make_booking_url(date, origin, destination)}"
             )
             lines.append("")
 
-        send_telegram_message("\n".join(lines))
+        send_text_message("\n".join(lines).strip())
 
         print(
-            f"Telegram sent for "
+            f"Alert sent for "
             f"{len(new_trains)} new train(s).",
             flush=True,
         )
@@ -417,20 +466,19 @@ def main():
     validate_settings()
 
     print("========================================")
-    print("Eurostar Snap Telegram alert bot")
-    print("Watching Paris → London")
-    print("Dates: 26, 27 and 28 August 2026")
-    print("Checking every hour")
+    print("Eurostar Snap text alert bot")
+    for date, origin, destination in SEARCHES:
+        print(f"Watching {route_name(origin, destination)} on {date}")
+    print(f"Checking every {CHECK_EVERY_SECONDS // 60} minutes")
     print("Press Control + C to stop")
     print("========================================")
 
-    send_telegram_message(
-        "✅ Eurostar Snap watcher has started.\n\n"
-        "Watching Paris → London on:\n"
-        "• 26 August 2026\n"
-        "• 27 August 2026\n"
-        "• 28 August 2026"
-        )
+    send_text_message(
+        "Automated message from Elijah's Eurostar bot: "
+        "now watching Snap tickets Paris to London on Thu 31 Dec, "
+        "and London to Paris on Sun 3 and Mon 4 Jan. "
+        "You'll get a text if any appear."
+    )
 
     while True:
         try:
@@ -448,7 +496,7 @@ def main():
 
         print(
             f"Waiting "
-            f"{CHECK_EVERY_SECONDS // 3600} hours...",
+            f"{CHECK_EVERY_SECONDS // 60} minutes...",
             flush=True,
         )
 
