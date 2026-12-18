@@ -1,6 +1,6 @@
-# Eurostar Snap Text Alert Bot
+# Eurostar Snap Telegram Bot
 
-A lightweight Python bot that checks Eurostar Snap ticket availability and sends a text message (SMS, via Twilio) when a ticket becomes available.
+A lightweight Python bot that checks Eurostar Snap ticket availability and sends a Telegram notification when a ticket becomes available.
 
 The bot is designed to run continuously on Railway, so it keeps checking even when your own computer is switched off.
 
@@ -9,7 +9,7 @@ The bot is designed to run continuously on Railway, so it keeps checking even wh
 * Checks selected Eurostar Snap travel dates every 5 minutes
 * Watches Paris Gare du Nord and London St Pancras, in either direction
 * Detects any available Snap train, regardless of price or departure time
-* Sends a text message containing:
+* Sends a Telegram message (to one or more people) containing:
 
   * travel date
   * departure time
@@ -42,13 +42,14 @@ For each watched date, it:
 2. Reads all available outbound time slots
 3. Identifies trains with an available fare
 4. Compares them with previously alerted departures
-5. Sends a text for any newly available train
+5. Sends a Telegram message for any newly available train
 6. Waits 5 minutes and checks again
 
 ## Requirements
 
 * Python 3
-* A Twilio account (sends the text messages)
+* A Telegram bot token (from @BotFather)
+* The Telegram chat ID of everyone who should get alerts
 
 Python dependencies are listed in `requirements.txt`.
 
@@ -57,13 +58,17 @@ Python dependencies are listed in `requirements.txt`.
 Never put these in the code. Locally they go in a `.env` file; on Railway they go in **Variables**.
 
 ```text
-TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_FROM_NUMBER=+44xxxxxxxxxx
-TEXT_TO_NUMBERS=+447700900001,+447700900002
+BOT_TOKEN=your_telegram_bot_token
+CHAT_IDS=111111111,222222222
 ```
 
-`TEXT_TO_NUMBERS` can hold one or more numbers, separated by commas, in international format (+44...).
+`CHAT_IDS` can hold one or more chat IDs, separated by commas (no spaces).
+
+## Telegram setup
+
+1. In Telegram, message `@BotFather`, send `/newbot` (or `/token` for an existing bot) and copy the token.
+2. Each person who wants alerts opens the bot in Telegram and presses **Start** (or sends it any message).
+3. Visit `https://api.telegram.org/botYOUR_BOT_TOKEN/getUpdates` and note each `"chat":{"id": ...}` number.
 
 ## Running locally
 
@@ -77,7 +82,7 @@ Stop it with `Control + C`.
 ## Deploying on Railway
 
 1. Railway project -> **Deploy from GitHub repo** -> this repository
-2. Add the four variables above under **Variables**
+2. Add `BOT_TOKEN` and `CHAT_IDS` under **Variables**
 3. Start command: `python eurostar_alert.py`
 4. Deploy. The Deploy Logs show a check every 5 minutes.
 
@@ -102,7 +107,7 @@ Railway storage may also be reset during redeployment. If that happens, the bot 
 
 ## Security
 
-Never place your Twilio auth token (or any other secret) directly inside the Python source code.
+Never place your Telegram bot token directly inside the Python source code.
 
 Use:
 

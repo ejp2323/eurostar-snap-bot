@@ -19,18 +19,19 @@ load_dotenv()
 # YOUR SETTINGS
 # ============================================================
 
-# Twilio (SMS) settings. These come from your .env file or
+# Telegram settings. These come from your .env file or
 # Railway Variables, never from this file.
-TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
-TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
-TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER")
+BOT_TOKEN = os.getenv("BOT_TOKEN")
 
-# One or more phone numbers to text, separated by commas,
-# in international format, e.g. +447700900123,+447700900456
-TEXT_TO_NUMBERS = [
-    number.strip()
-    for number in os.getenv("TEXT_TO_NUMBERS", "").split(",")
-    if number.strip()
+# One or more Telegram chat IDs to alert, separated by commas,
+# e.g. 8645835006,1234567890 (you, then your partner).
+# The old single CHAT_ID variable still works too.
+CHAT_IDS = [
+    chat_id.strip()
+    for chat_id in (
+        os.getenv("CHAT_IDS") or os.getenv("CHAT_ID") or ""
+    ).split(",")
+    if chat_id.strip()
 ]
 
 PARIS = "8727100"   # Paris Gare du Nord
@@ -82,53 +83,47 @@ current_build_id = "uWYrhIJsckTh0nz_ufvNg"
 # ============================================================
 
 def validate_settings():
-    """Stop immediately if any Twilio setting is missing."""
+    """Stop immediately if Telegram settings are missing."""
 
-    required = {
-        "TWILIO_ACCOUNT_SID": TWILIO_ACCOUNT_SID,
-        "TWILIO_AUTH_TOKEN": TWILIO_AUTH_TOKEN,
-        "TWILIO_FROM_NUMBER": TWILIO_FROM_NUMBER,
-        "TEXT_TO_NUMBERS": TEXT_TO_NUMBERS,
-    }
+    if not BOT_TOKEN:
+        raise RuntimeError(
+            "BOT_TOKEN is missing. Add it to your .env file "
+            "or Railway Variables."
+        )
 
-    for name, value in required.items():
-        if not value:
-            raise RuntimeError(
-                f"{name} is missing. Add it to your .env file "
-                "or Railway Variables."
-            )
+    if not CHAT_IDS:
+        raise RuntimeError(
+            "CHAT_IDS is missing. Add it to your .env file "
+            "or Railway Variables."
+        )
 
 
 # ============================================================
-# TEXT MESSAGES (TWILIO SMS)
+# TELEGRAM
 # ============================================================
 
-def send_text_message(message):
-    """Send the same text message to every number in TEXT_TO_NUMBERS."""
+def send_alert(message):
+    """Send the same Telegram message to every chat in CHAT_IDS."""
 
-    url = (
-        "https://api.twilio.com/2010-04-01/Accounts/"
-        f"{TWILIO_ACCOUNT_SID}/Messages.json"
-    )
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
 
-    for number in TEXT_TO_NUMBERS:
+    for chat_id in CHAT_IDS:
         response = requests.post(
             url,
-            data={
-                "From": TWILIO_FROM_NUMBER,
-                "To": number,
-                "Body": message,
+            json={
+                "chat_id": chat_id,
+                "text": message,
+                "disable_web_page_preview": True,
             },
-            auth=(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN),
             timeout=20,
         )
 
         if response.ok:
-            print(f"Text sent to {number}", flush=True)
+            print(f"Telegram sent to {chat_id}", flush=True)
         else:
-            # Keep going so one bad number doesn't block the other.
+            # Keep going so one bad chat ID doesn't block the other.
             print(
-                f"Text to {number} FAILED: "
+                f"Telegram to {chat_id} FAILED: "
                 f"{response.status_code} {response.text}",
                 flush=True,
             )
@@ -340,7 +335,7 @@ def check_all_dates():
     Check every watched date.
 
     Any new trains found during this check are grouped into
-    one text message.
+    one Telegram message.
     """
 
     alerted = load_alerted_trains()
@@ -414,8 +409,7 @@ def check_all_dates():
 
     if new_trains:
         lines = [
-            "Automated alert from Elijah's Eurostar bot:",
-            "SNAP TICKETS AVAILABLE",
+            "🚄 EUROSTAR SNAP AVAILABLE",
             "",
         ]
 
@@ -446,7 +440,7 @@ def check_all_dates():
             )
             lines.append("")
 
-        send_text_message("\n".join(lines).strip())
+        send_alert("\n".join(lines).strip())
 
         print(
             f"Alert sent for "
@@ -466,18 +460,17 @@ def main():
     validate_settings()
 
     print("========================================")
-    print("Eurostar Snap text alert bot")
+    print("Eurostar Snap Telegram alert bot")
     for date, origin, destination in SEARCHES:
         print(f"Watching {route_name(origin, destination)} on {date}")
     print(f"Checking every {CHECK_EVERY_SECONDS // 60} minutes")
     print("Press Control + C to stop")
     print("========================================")
 
-    send_text_message(
-        "Automated message from Elijah's Eurostar bot: "
-        "now watching Snap tickets Paris to London on Thu 31 Dec, "
+    send_alert(
+        "✅ Elijah's Eurostar bot is now watching Snap tickets Paris to London on Thu 31 Dec, "
         "and London to Paris on Sun 3 and Mon 4 Jan. "
-        "You'll get a text if any appear."
+        "You'll get a message here if any appear."
     )
 
     while True:
