@@ -75,7 +75,7 @@ STATE_FILE = Path(__file__).parent / "eurostar_alert_state.json"
 
 # We know this build ID works now. If it stops working,
 # the script automatically attempts to discover the new one.
-current_build_id = "uWYrhIJsckTh0nz_ufvNg"
+current_build_id = "AhkMv8mhQH1K0SEMzHsra"  # checked 18 Dec 2026
 
 
 # ============================================================
@@ -243,7 +243,8 @@ def fetch_available_trains(date, origin, destination):
         date, origin, destination, current_build_id
     )
 
-    if response.status_code == 404:
+    # 404 or 403 can both mean the build ID is out of date.
+    if response.status_code in (403, 404):
         print(
             "Eurostar BUILD_ID appears outdated. "
             "Discovering the new one..."
