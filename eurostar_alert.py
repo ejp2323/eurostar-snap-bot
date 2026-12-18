@@ -21,7 +21,7 @@ load_dotenv()
 
 # Telegram settings. These come from your .env file or
 # Railway Variables, never from this file.
-BOT_TOKEN = os.getenv("BOT_TOKEN")
+BOT_TOKEN = (os.getenv("BOT_TOKEN") or "").strip()  # ignore stray spaces
 
 # One or more Telegram chat IDs to alert, separated by commas,
 # e.g. 8645835006,1234567890 (you, then your partner).
